@@ -1,0 +1,8 @@
+E:\jeuUnity\Card\Assets\Scriipt\ConsoleRunner\obj\Debug\ConsoleRunner.GeneratedMSBuildEditorConfig.editorconfig
+E:\jeuUnity\Card\Assets\Scriipt\ConsoleRunner\obj\Debug\ConsoleRunner.csproj.CoreCompileInputs.cache
+E:\jeuUnity\Card\Assets\Scriipt\ConsoleRunner\obj\Debug\ConsoleRunner.sourcelink.json
+E:\jeuUnity\Card\Assets\Scriipt\ConsoleRunner\bin\Debug\ConsoleRunner.deps.json
+E:\jeuUnity\Card\Assets\Scriipt\ConsoleRunner\bin\Debug\ConsoleRunner.dll
+E:\jeuUnity\Card\Assets\Scriipt\ConsoleRunner\bin\Debug\ConsoleRunner.pdb
+E:\jeuUnity\Card\Assets\Scriipt\ConsoleRunner\obj\Debug\ConsoleRunner.dll
+E:\jeuUnity\Card\Assets\Scriipt\ConsoleRunner\obj\Debug\ConsoleRunner.pdb
