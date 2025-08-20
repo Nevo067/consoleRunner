@@ -5,16 +5,66 @@
     <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <DefaultItemExcludes>$(DefaultItemExcludes);../../../Library/**;../../../Packages/**</DefaultItemExcludes>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Inclure les fichiers Model du projet Card -->
-    <Compile Include="../Card/Assets/Scriipt/Model/**/*.cs" />
-    
-    <!-- Exclure les fichiers Unity-spécifiques -->
-    <Compile Remove="../Card/Assets/Scriipt/Editor/**/*.cs" />
-    <Compile Remove="../Card/Assets/Scriipt/Model/PhaseManager.cs" />
+    <!-- Inclure seulement les fichiers de base essentiels -->
+    <Compile Include="../Card/Assets/Scriipt/Model/PlayerModel.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/Board/Board.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/Board/BordPlayer.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/Board/BordSection.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/StackCard/StackZone.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/StackCard/DeckZone.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/StackCard/HandZone.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/StackCard/GraveZone.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/Card/Interfaces/ICardZone.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/Card/Effect/EffectModel.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/Card/Condition/ConditionModel.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/Card/Command/ActionCommand.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/Card/Command/AttackCommand.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/Card/CardContext.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/Card/CardModel.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/Card/MonsterCard.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/Card/SpellCard.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/Card/MonsterTypeConverterEnum.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/Card/ElementTypeEnum.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/Factory/CardFactory.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/Factory/ConditionFactory.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/Factory/EffectFactory.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/Factory/CommandFactory.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/Serialization/CardDto.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/Serialization/EffectDto.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/Serialization/ActionDto.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/Serialization/CardWharper.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/Card/CardTestModel.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/Card/Effect/EnhancedEffectService.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/Card/Effect/EffectService.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/Card/Effect/EffectStackManager.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/Card/Effect/EffectStack.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/Card/Effect/EffectStackEntry.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/Card/Effect/CounterEffect.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/Card/Effect/TestEffect.cs" />
+    <!-- Commandes -->
+    <Compile Include="../Card/Assets/Scriipt/Model/Card/Command/TestCommand.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/Card/Command/DrawCardCommand.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/Card/Command/GainLpCommand.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/Card/Command/DestroyCardCommand.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/Card/Command/ChangePositionCommand.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/Card/Command/ModifyStatsCommand.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/Card/Command/SendCardCommand.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/Card/Command/DiscardCardCommand.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/Card/Command/ReturnCardCommand.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/Card/Command/CounterEffectCommand.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/PhaseModelManager.cs" />
+    <Compile Include="../Card/Assets/Scriipt/Model/GameManager.cs" />
+    <!-- Inclure l'IA simplifiée -->
+    <Compile Include="../Card/Assets/Scriipt/AI/AIPlayerController.cs" />
+    <!-- Fichiers console simplifiés -->
+    <Compile Include="Phase.cs" />
+    <Compile Include="Program.cs" />
+    <Compile Include="ConsoleManager.cs" />
+    <Compile Include="UnityStubs.cs" />
   </ItemGroup>
 
 </Project>

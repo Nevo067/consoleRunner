@@ -8,6 +8,16 @@ public class ConsoleManager
     private BoardPlayer currentPlayer;
     private BoardPlayer opponentPlayer;
     private bool isRunning = true;
+    
+    // IA Controller
+    private AIPlayerController aiController;
+    private bool isAITurn = false;
+    private const int HUMAN_PLAYER_INDEX = 0;
+    private const int AI_PLAYER_INDEX = 1;
+    
+    // Dernière action effectuée pour les réponses
+    private string lastActionDescription = "";
+    private string lastActionPlayer = "";
 
     public void Start()
     {
@@ -21,8 +31,13 @@ public class ConsoleManager
         board.PhaseModelManager.OnPhaseStart += HandlePhaseStart;
         board.PhaseModelManager.OnPhaseChange += HandlePhaseChange;
 
-        currentPlayer = board.GetPlayer(0);
-        opponentPlayer = board.GetPlayer(1);
+        currentPlayer = board.GetPlayer(HUMAN_PLAYER_INDEX);
+        opponentPlayer = board.GetPlayer(AI_PLAYER_INDEX);
+        
+        // Initialiser l'IA
+        var gameManager = new GameManager();
+        gameManager.players = new List<BoardPlayer> { currentPlayer, opponentPlayer };
+        aiController = new AIPlayerController(gameManager, AI_PLAYER_INDEX);
         
         CardFactory.CreateRandomDeckFromCardNames((DeckZone)currentPlayer.deckZone, 20);
         CardFactory.CreateRandomDeckFromCardNames((DeckZone)opponentPlayer.deckZone, 20);
@@ -42,11 +57,41 @@ public class ConsoleManager
     {
         while(isRunning)
         {
-            Console.Write("> ");
-            string command = Console.ReadLine();
-            if (!string.IsNullOrEmpty(command))
+            // Vérifier si c'est le tour de l'IA
+            CheckAITurn();
+            
+            if (isAITurn)
             {
-                ProcessCommand(command);
+                // L'IA joue une seule action à la fois
+                Console.WriteLine("\n=== TOUR DE L'IA ===");
+                ExecuteSingleAIAction();
+                
+                // Après chaque action de l'IA, permettre au joueur de répondre
+                Console.WriteLine("🎯 Vous pouvez maintenant répondre à l'action de l'IA !");
+                GiveOpponentResponseOpportunity();
+                
+                // Continuer le tour de l'IA ou passer au joueur humain
+                if (ShouldContinueAITurn())
+                {
+                    Console.WriteLine("🤖 L'IA continue son tour...");
+                    Console.WriteLine("Appuyez sur une touche pour continuer...");
+                    Console.ReadKey();
+                }
+                else
+                {
+                    Console.WriteLine("✅ Tour de l'IA terminé, passage au joueur humain.");
+                    SwitchTurn();
+                }
+            }
+            else
+            {
+                // Tour du joueur humain - interface normale
+                Console.Write("> ");
+                string command = Console.ReadLine();
+                if (!string.IsNullOrEmpty(command))
+                {
+                    ProcessCommand(command);
+                }
             }
         }
     }
@@ -224,6 +269,15 @@ public class ConsoleManager
             {
                 currentPlayer.handZone.RemoveCard(cardToPlay);
                 Console.WriteLine($"{GetCurrentPlayerName()} a joué {cardToPlay.Name}.");
+                
+                // Enregistrer l'action pour les réponses
+                lastActionDescription = $"Jouer le monstre {cardToPlay.Name} (ATK: {cardToPlay.AttackPoints} / DEF: {cardToPlay.DefensePoints})";
+                lastActionPlayer = GetCurrentPlayerName();
+                
+                // Donner la possibilité de répondre avec des effets
+                Console.WriteLine("🎯 L'adversaire peut maintenant répondre avec des effets !");
+                GiveOpponentResponseOpportunity();
+                
                 ShowGameState();
             }
             else
@@ -261,7 +315,17 @@ public class ConsoleManager
             TargetCard = defender
         };
 
-        attacker.Attack(context);
+        // Exécuter le combat avec notre nouvelle méthode
+        ExecuteMonsterCombat(attacker, defender, context);
+        
+        // Enregistrer l'action pour les réponses
+        lastActionDescription = $"Attaquer avec {attacker.Name} (ATK: {attacker.AttackPoints}) VS {defender.Name} (DEF: {defender.DefensePoints})";
+        lastActionPlayer = GetCurrentPlayerName();
+        
+        // Donner la possibilité de répondre avec des effets
+        Console.WriteLine("🎯 L'adversaire peut maintenant répondre avec des effets !");
+        GiveOpponentResponseOpportunity();
+        
         ShowGameState();
     }
 
@@ -298,6 +362,10 @@ public class ConsoleManager
             Console.WriteLine($"✓ Effet '{card.Effects[effectIndex].Name}' ajouté à la pile d'effets !");
             Console.WriteLine($"Pile d'effets: {EffectStackManager.Instance.MainStack.PendingCount} effet(s) en attente");
             
+            // Enregistrer l'action pour les réponses
+            lastActionDescription = $"Activer l'effet '{card.Effects[effectIndex].Name}' de {card.Name}";
+            lastActionPlayer = GetCurrentPlayerName();
+            
             // Retirer la carte de la main si c'est un sort
             if (card is SpellCard)
             {
@@ -305,6 +373,10 @@ public class ConsoleManager
                 currentPlayer.SendCardToGrave(card);
                 Console.WriteLine($"{card.Name} a été envoyée au cimetière.");
             }
+            
+            // Donner la possibilité de répondre avec des effets
+            Console.WriteLine("🎯 L'adversaire peut maintenant répondre avec des effets !");
+            GiveOpponentResponseOpportunity();
             
             ShowEffectStack();
             Console.WriteLine("Utilisez 'resolve' pour résoudre la pile ou 'counter' pour annuler un effet.");
@@ -358,14 +430,14 @@ public class ConsoleManager
 
     void ShowBoard()
     {
-        Console.WriteLine($"--- Plateau de Joueur 0 ({board.GetPlayer(0).LifePoints} PV) ---");
-        foreach(var pair in board.GetPlayer(0).monsterZone.Cards)
+        Console.WriteLine($"--- Plateau du Joueur Humain ({board.GetPlayer(HUMAN_PLAYER_INDEX).LifePoints} PV) ---");
+        foreach(var pair in board.GetPlayer(HUMAN_PLAYER_INDEX).monsterZone.Cards)
         {
             Console.WriteLine($"Slot {pair.Key}: {pair.Value.Name} (ATK: {pair.Value.AttackPoints} / DEF: {pair.Value.DefensePoints})");
         }
 
-        Console.WriteLine($"--- Plateau de Joueur 1 ({board.GetPlayer(1).LifePoints} PV) ---");
-        foreach(var pair in board.GetPlayer(1).monsterZone.Cards)
+        Console.WriteLine($"--- Plateau de l'IA ({board.GetPlayer(AI_PLAYER_INDEX).LifePoints} PV) ---");
+        foreach(var pair in board.GetPlayer(AI_PLAYER_INDEX).monsterZone.Cards)
         {
             Console.WriteLine($"Slot {pair.Key}: {pair.Value.Name} (ATK: {pair.Value.AttackPoints} / DEF: {pair.Value.DefensePoints})");
         }
@@ -413,6 +485,348 @@ public class ConsoleManager
         foreach(string action in actions) Console.WriteLine(action);
     }
     
+    private void CheckAITurn()
+    {
+        int currentPlayerIndex = GetCurrentPlayerIndex();
+        bool shouldBeAITurn = (currentPlayerIndex == AI_PLAYER_INDEX);
+        
+        // Ne déclencher l'IA que quand ça change vraiment de tour
+        if (shouldBeAITurn && !isAITurn)
+        {
+            isAITurn = true;
+        }
+        else if (!shouldBeAITurn && isAITurn)
+        {
+            isAITurn = false;
+        }
+    }
+    
+    private void ExecuteSingleAIAction()
+    {
+        // Vérifier que c'est bien le tour de l'IA
+        if (!isAITurn || GetCurrentPlayerIndex() != AI_PLAYER_INDEX)
+        {
+            Console.WriteLine("[Erreur] Tentative d'exécution IA alors que ce n'est pas son tour");
+            return;
+        }
+        
+        try
+        {
+            // L'IA fait UNE SEULE action selon la phase actuelle
+            
+            switch (board.PhaseModelManager.GetCurrentPhase())
+            {
+                case Phase.Draw:
+                    Console.WriteLine("[IA] Phase de pioche");
+                    // Enregistrer l'action de l'IA pour les réponses
+                    lastActionDescription = "Changer de phase : Draw -> Main";
+                    lastActionPlayer = "IA";
+                    board.PhaseModelManager.NextPhase(); // Aller à Main Phase
+                    break;
+                    
+                case Phase.Main:
+                    Console.WriteLine("[IA] Phase principale - L'IA joue une carte");
+                    AIPlayMainPhase();
+                    break;
+                    
+                case Phase.Battle:
+                    Console.WriteLine("[IA] Phase de combat - L'IA attaque");
+                    AIPlayBattlePhase();
+                    break;
+                    
+                case Phase.End:
+                    Console.WriteLine("[IA] Fin du tour de l'IA");
+                    // Enregistrer l'action de l'IA pour les réponses
+                    lastActionDescription = "Fin du tour de l'IA";
+                    lastActionPlayer = "IA";
+                    board.PhaseModelManager.NextPhase(); // Prochain tour
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[Erreur IA] {ex.Message}");
+        }
+        
+        ShowGameState();
+    }
+    
+    /// <summary>
+    /// Détermine si l'IA doit continuer son tour ou passer au joueur humain
+    /// </summary>
+    private bool ShouldContinueAITurn()
+    {
+        // L'IA continue si elle n'a pas encore fait toutes ses actions importantes
+        var currentPhase = board.PhaseModelManager.GetCurrentPhase();
+        
+        // Si on est encore en phase Main ou Battle, l'IA peut continuer
+        if (currentPhase == Phase.Main || currentPhase == Phase.Battle)
+        {
+            // Vérifier si l'IA a encore des actions possibles
+            if (currentPhase == Phase.Main && HasAIActionsInMainPhase())
+                return true;
+            if (currentPhase == Phase.Battle && HasAIActionsInBattlePhase())
+                return true;
+        }
+        
+        // Sinon, passer au joueur humain
+        return false;
+    }
+    
+    /// <summary>
+    /// Vérifie si l'IA a encore des actions possibles en phase Main
+    /// </summary>
+    private bool HasAIActionsInMainPhase()
+    {
+        // Vérifier si l'IA a des monstres à jouer et des zones libres
+        bool hasMonsters = false;
+        bool hasEmptySlots = false;
+        
+        for (int i = 0; i < opponentPlayer.handZone.GetCardCount(); i++)
+        {
+            if (opponentPlayer.handZone.GetCard(i) is MonsterCard)
+            {
+                hasMonsters = true;
+                break;
+            }
+        }
+        
+        for (int i = 0; i < 5; i++)
+        {
+            if (opponentPlayer.monsterZone.GetCard(i) == null)
+            {
+                hasEmptySlots = true;
+                break;
+            }
+        }
+        
+        return hasMonsters && hasEmptySlots;
+    }
+    
+    /// <summary>
+    /// Vérifie si l'IA a encore des actions possibles en phase Battle
+    /// </summary>
+    private bool HasAIActionsInBattlePhase()
+    {
+        // Vérifier si l'IA a des monstres qui peuvent attaquer
+        for (int i = 0; i < 5; i++)
+        {
+            var monster = opponentPlayer.monsterZone.GetCard(i) as MonsterCard;
+            if (monster != null)
+            {
+                // Pour l'instant, on considère que tous les monstres peuvent attaquer
+                // TODO: Implémenter HasAttackedThisTurn dans MonsterCard
+                return true;
+            }
+        }
+        return false;
+    }
+    
+    private void AIPlayMainPhase()
+    {
+        // L'IA joue la carte monstre la plus forte de sa main
+        var monsterCardsInHand = new List<(MonsterCard card, int index)>();
+        
+        for (int i = 0; i < opponentPlayer.handZone.GetCardCount(); i++)
+        {
+            if (opponentPlayer.handZone.GetCard(i) is MonsterCard monster)
+            {
+                monsterCardsInHand.Add((monster, i));
+            }
+        }
+        
+        if (monsterCardsInHand.Count == 0)
+        {
+            Console.WriteLine("[IA] Pas de monstres à jouer en main");
+            // Enregistrer l'action de l'IA pour les réponses
+            lastActionDescription = "Passer la phase Main (pas de monstres à jouer)";
+            lastActionPlayer = "IA";
+            return;
+        }
+        
+        // Trier par ATK descendant
+        var sortedMonsters = monsterCardsInHand.OrderByDescending(x => x.card.AttackPoints);
+        
+        foreach (var (monster, handIndex) in sortedMonsters)
+        {
+            // Trouver une zone libre
+            for (int boardIndex = 0; boardIndex < 5; boardIndex++)
+            {
+                if (opponentPlayer.monsterZone.GetCard(boardIndex) == null)
+                {
+                    // Jouer la carte
+                    if (board.NormalPlaceMonsterCard(AI_PLAYER_INDEX, boardIndex, monster))
+                    {
+                        opponentPlayer.handZone.RemoveCard(monster);
+                        Console.WriteLine($"[IA] Joue {monster.Name} (ATK: {monster.AttackPoints}) sur la zone {boardIndex}");
+                        return; // Une seule carte par tour pour garder simple
+                    }
+                }
+            }
+        }
+        
+        Console.WriteLine("[IA] Aucune zone libre pour jouer une carte");
+        // Enregistrer l'action de l'IA pour les réponses
+        lastActionDescription = "Passer la phase Main (aucune zone libre)";
+        lastActionPlayer = "IA";
+    }
+    
+    private void AIPlayBattlePhase()
+    {
+        var aiMonsters = new List<(MonsterCard card, int index)>();
+        
+        // Récupérer tous les monstres de l'IA
+        for (int i = 0; i < 5; i++)
+        {
+            if (opponentPlayer.monsterZone.GetCard(i) is MonsterCard monster)
+            {
+                aiMonsters.Add((monster, i));
+            }
+        }
+        
+        if (aiMonsters.Count == 0)
+        {
+            Console.WriteLine("[IA] Aucun monstre ne peut attaquer");
+            return;
+        }
+        
+        foreach (var (aiMonster, aiIndex) in aiMonsters)
+        {
+            // Chercher un monstre adverse à attaquer
+            bool foundTarget = false;
+            for (int humanIndex = 0; humanIndex < 5; humanIndex++)
+            {
+                if (currentPlayer.monsterZone.GetCard(humanIndex) is MonsterCard humanMonster)
+                {
+                    Console.WriteLine($"[IA] {aiMonster.Name} (ATK: {aiMonster.AttackPoints}) attaque {humanMonster.Name} (DEF: {humanMonster.DefensePoints})");
+                    
+                    // Créer le contexte de combat
+                    var context = new CardContext
+                    {
+                        SourcePlayer = opponentPlayer,
+                        TargetPlayer = currentPlayer,
+                        SourceCard = aiMonster,
+                        TargetCard = humanMonster
+                    };
+                    
+                    // Exécuter le combat avec notre nouvelle méthode
+                    ExecuteMonsterCombat(aiMonster, humanMonster, context);
+                    
+                    // Enregistrer l'action de l'IA pour les réponses
+                    lastActionDescription = $"Attaquer avec {aiMonster.Name} (ATK: {aiMonster.AttackPoints}) VS {humanMonster.Name} (DEF: {humanMonster.DefensePoints})";
+                    lastActionPlayer = "IA";
+                    
+                    foundTarget = true;
+                    break; // Un combat par monstre
+                }
+            }
+            
+            if (!foundTarget)
+            {
+                // Attaque directe
+                int damage = aiMonster.AttackPoints;
+                currentPlayer.TakeDamage(damage);
+                Console.WriteLine($"[IA] {aiMonster.Name} attaque directement ! {damage} dégâts. PV joueur: {currentPlayer.LifePoints}");
+            }
+        }
+    }
+    
+    /// <summary>
+    /// Méthode utilitaire pour gérer les combats entre monstres
+    /// </summary>
+    private void ExecuteMonsterCombat(MonsterCard attacker, MonsterCard defender, CardContext context)
+    {
+        Console.WriteLine($"⚔️ === COMBAT === ⚔️");
+        Console.WriteLine($"🐉 {attacker.Name} (ATK: {attacker.AttackPoints}) VS 🛡️ {defender.Name} (DEF: {defender.DefensePoints})");
+        
+        // Logique de combat basique
+        if (attacker.AttackPoints > defender.DefensePoints)
+        {
+            // Attaquant gagne, défenseur détruit
+            Console.WriteLine($"💥 {attacker.Name} détruit {defender.Name} !");
+            
+            // Envoyer le défenseur au cimetière
+            var defenderPlayer = context.TargetPlayer as BoardPlayer;
+            if (defenderPlayer != null)
+            {
+                // Trouver l'index du monstre défenseur
+                for (int i = 0; i < 5; i++)
+                {
+                    if (defenderPlayer.monsterZone.GetCard(i) == defender)
+                    {
+                        defenderPlayer.monsterZone.RemoveCard(i);
+                        defenderPlayer.SendCardToGrave(defender);
+                        break;
+                    }
+                }
+            }
+            
+            // L'attaquant reste sur le terrain
+            Console.WriteLine($"✅ {attacker.Name} reste sur le terrain");
+        }
+        else if (attacker.AttackPoints < defender.DefensePoints)
+        {
+            // Défenseur gagne, attaquant détruit
+            Console.WriteLine($"💥 {defender.Name} survit et détruit {attacker.Name} !");
+            
+            // Envoyer l'attaquant au cimetière
+            var attackerPlayer = context.SourcePlayer as BoardPlayer;
+            if (attackerPlayer != null)
+            {
+                // Trouver l'index du monstre attaquant
+                for (int i = 0; i < 5; i++)
+                {
+                    if (attackerPlayer.monsterZone.GetCard(i) == attacker)
+                    {
+                        attackerPlayer.monsterZone.RemoveCard(i);
+                        attackerPlayer.SendCardToGrave(attacker);
+                        break;
+                    }
+                }
+            }
+            
+            // Le défenseur reste sur le terrain
+            Console.WriteLine($"✅ {defender.Name} reste sur le terrain");
+        }
+        else
+        {
+            // Égalité, les deux sont détruits
+            Console.WriteLine($"💥 Combat nul ! Les deux monstres sont détruits !");
+            
+            // Détruire l'attaquant
+            var attackerPlayer = context.SourcePlayer as BoardPlayer;
+            if (attackerPlayer != null)
+            {
+                for (int i = 0; i < 5; i++)
+                {
+                    if (attackerPlayer.monsterZone.GetCard(i) == attacker)
+                    {
+                        attackerPlayer.monsterZone.RemoveCard(i);
+                        attackerPlayer.SendCardToGrave(attacker);
+                        break;
+                    }
+                }
+            }
+            
+            // Détruire le défenseur
+            var defenderPlayer = context.TargetPlayer as BoardPlayer;
+            if (defenderPlayer != null)
+            {
+                for (int i = 0; i < 5; i++)
+                {
+                    if (defenderPlayer.monsterZone.GetCard(i) == defender)
+                    {
+                        defenderPlayer.monsterZone.RemoveCard(i);
+                        defenderPlayer.SendCardToGrave(defender);
+                        break;
+                    }
+                }
+            }
+        }
+        
+        Console.WriteLine($"⚔️ === FIN DU COMBAT === ⚔️");
+    }
+    
     void SwitchTurn()
     {
         BoardPlayer temp = currentPlayer;
@@ -428,7 +842,8 @@ public class ConsoleManager
 
     string GetCurrentPlayerName()
     {
-        return $"Joueur {GetCurrentPlayerIndex()}";
+        int playerIndex = GetCurrentPlayerIndex();
+        return playerIndex == HUMAN_PLAYER_INDEX ? "Joueur Humain" : "IA";
     }
 
     void ResolveEffectStack()
@@ -531,8 +946,301 @@ public class ConsoleManager
         {
             var effect = pendingEffects[i];
             string priority = effect.Priority > 0 ? $" [Priorité: {effect.Priority}]" : "";
-            string cancelable = effect.CanBeCancelled ? " [Annulable]" : " [Non-annulable]";
+            string cancelable = effect.CanBeCancelled ? " [Non-annulable]" : " [Non-annulable]";
             Console.WriteLine($"[{i}] {effect.Effect.Name} de {effect.SourceCard.Name}{priority}{cancelable}");
         }
+    }
+    
+    /// <summary>
+    /// Donne à l'adversaire la possibilité de répondre avec des effets
+    /// </summary>
+    void GiveOpponentResponseOpportunity()
+    {
+        BoardPlayer opponent = GetCurrentPlayerIndex() == HUMAN_PLAYER_INDEX ? opponentPlayer : currentPlayer;
+        string opponentName = GetCurrentPlayerIndex() == HUMAN_PLAYER_INDEX ? "IA" : "Joueur Humain";
+        
+        // Afficher l'action à laquelle on répond
+        if (!string.IsNullOrEmpty(lastActionDescription))
+        {
+            Console.WriteLine();
+            Console.WriteLine("🎯 === ACTION À LAQUELLE RÉPONDRE ===");
+            Console.WriteLine($"👤 {lastActionPlayer}");
+            Console.WriteLine($"⚡ {lastActionDescription}");
+            Console.WriteLine("=====================================");
+            Console.WriteLine();
+        }
+        
+        Console.WriteLine($"🎯 {opponentName} peut maintenant répondre !");
+        
+        if (GetCurrentPlayerIndex() == AI_PLAYER_INDEX)
+        {
+            // C'est le tour de l'IA, l'humain peut répondre
+            Console.WriteLine("💬 Voulez-vous répondre avec un effet ? (y/n)");
+            string response = Console.ReadLine()?.ToLower();
+            
+            if (response == "y" || response == "oui")
+            {
+                // Afficher à nouveau l'action à laquelle on répond
+                if (!string.IsNullOrEmpty(lastActionDescription))
+                {
+                    Console.WriteLine();
+                    Console.WriteLine("🎯 === VOUS RÉPONDEZ À ===");
+                    Console.WriteLine($"👤 {lastActionPlayer}");
+                    Console.WriteLine($"⚡ {lastActionDescription}");
+                    Console.WriteLine("===========================");
+                    Console.WriteLine();
+                }
+                
+                ShowResponseOptions();
+                
+                string action = Console.ReadLine();
+                if (!string.IsNullOrEmpty(action))
+                {
+                    if (action == "passer" || action == "pass")
+                    {
+                        Console.WriteLine("✅ Aucune réponse, on continue...");
+                    }
+                    else
+                    {
+                        ProcessCommand(action);
+                        // Après la réponse, donner à nouveau la possibilité de répondre
+                        Console.WriteLine("🎯 Voulez-vous continuer à répondre ? (y/n)");
+                        string continueResponse = Console.ReadLine()?.ToLower();
+                        if (continueResponse == "y" || continueResponse == "oui")
+                        {
+                            GiveOpponentResponseOpportunity(); // Récursion pour chaîner les effets
+                        }
+                    }
+                }
+            }
+            else
+            {
+                // Aucune réponse du joueur, exécuter la pile d'effets
+                Console.WriteLine("✅ Aucune réponse du joueur, exécution de la pile d'effets...");
+                ExecuteEffectStack();
+            }
+        }
+        else
+        {
+            // C'est le tour du joueur humain, l'IA peut répondre
+            Console.WriteLine("🤖 L'IA réfléchit à une réponse...");
+            System.Threading.Thread.Sleep(1500); // Petite pause pour l'immersion
+            
+            // L'IA décide si elle veut répondre
+            if (ShouldAIRespond())
+            {
+                Console.WriteLine("🤖 L'IA décide de répondre !");
+                ExecuteAIResponse();
+            }
+            else
+            {
+                Console.WriteLine("🤖 L'IA ne répond pas.");
+                // Aucune réponse de l'IA, exécuter la pile d'effets
+                Console.WriteLine("✅ Aucune réponse de l'IA, exécution de la pile d'effets...");
+                ExecuteEffectStack();
+            }
+        }
+    }
+    
+    /// <summary>
+    /// Détermine si l'IA doit répondre
+    /// </summary>
+    bool ShouldAIRespond()
+    {
+        // Logique simple : l'IA répond 70% du temps si elle a des cartes en main
+        if (opponentPlayer.handZone.GetCardCount() == 0) return false;
+        
+        Random rand = new Random();
+        return rand.Next(100) < 70;
+    }
+    
+    /// <summary>
+    /// Exécute la réponse de l'IA
+    /// </summary>
+    void ExecuteAIResponse()
+    {
+        // L'IA choisit une carte au hasard pour répondre
+        if (opponentPlayer.handZone.GetCardCount() > 0)
+        {
+            Random rand = new Random();
+            int randomCardIndex = rand.Next(opponentPlayer.handZone.GetCardCount());
+            CardModel randomCard = opponentPlayer.handZone.GetCard(randomCardIndex);
+            
+            if (randomCard.Effects.Count > 0)
+            {
+                // L'IA active un effet
+                int randomEffectIndex = rand.Next(randomCard.Effects.Count);
+                var context = new CardContext(randomCard, opponentPlayer, board.PhaseModelManager);
+                
+                string reason;
+                if (EnhancedEffectService.TryActivateEffectToStack(randomCard, randomEffectIndex, context, out reason))
+                {
+                    Console.WriteLine($"🤖 L'IA active l'effet '{randomCard.Effects[randomEffectIndex].Name}' de {randomCard.Name} !");
+                    
+                    // Enregistrer l'action de l'IA pour les réponses
+                    lastActionDescription = $"Activer l'effet '{randomCard.Effects[randomEffectIndex].Name}' de {randomCard.Name}";
+                    lastActionPlayer = "IA";
+                    
+                    // Retirer la carte si c'est un sort
+                    if (randomCard is SpellCard)
+                    {
+                        opponentPlayer.RemoveCardFromHand(randomCard);
+                        opponentPlayer.SendCardToGrave(randomCard);
+                    }
+                    
+                    // Donner au joueur humain la possibilité de répondre à son tour
+                    Console.WriteLine("🎯 Vous pouvez maintenant répondre à la réponse de l'IA !");
+                    GiveOpponentResponseOpportunity();
+                }
+            }
+            else
+            {
+                // L'IA joue un monstre si possible
+                if (randomCard is MonsterCard && HasEmptyMonsterSlot(AI_PLAYER_INDEX))
+                {
+                    int emptySlot = FindEmptyMonsterSlot(AI_PLAYER_INDEX);
+                    if (board.NormalPlaceMonsterCard(AI_PLAYER_INDEX, emptySlot, randomCard as MonsterCard))
+                    {
+                        opponentPlayer.handZone.RemoveCard(randomCard);
+                        Console.WriteLine($"🤖 L'IA joue {randomCard.Name} en réponse !");
+                        
+                        // Enregistrer l'action de l'IA pour les réponses
+                        lastActionDescription = $"Jouer le monstre {randomCard.Name} (ATK: {randomCard.AttackPoints} / DEF: {randomCard.DefensePoints})";
+                        lastActionPlayer = "IA";
+                        
+                        // Donner au joueur humain la possibilité de répondre
+                        Console.WriteLine("🎯 Vous pouvez maintenant répondre à la réponse de l'IA !");
+                        GiveOpponentResponseOpportunity();
+                    }
+                }
+            }
+        }
+    }
+    
+    /// <summary>
+    /// Vérifie s'il y a un slot monstre vide
+    /// </summary>
+    bool HasEmptyMonsterSlot(int playerIndex)
+    {
+        var player = board.GetPlayer(playerIndex);
+        return player.monsterZone.Cards.Count < 5; // Maximum 5 monstres
+    }
+    
+    /// <summary>
+    /// Trouve un slot monstre vide
+    /// </summary>
+    int FindEmptyMonsterSlot(int playerIndex)
+    {
+        var player = board.GetPlayer(playerIndex);
+        for (int i = 0; i < 5; i++)
+        {
+            if (!player.monsterZone.Cards.ContainsKey(i))
+                return i;
+        }
+        return -1; // Aucun slot vide
+    }
+    
+    /// <summary>
+    /// Affiche toutes les options disponibles pour répondre
+    /// </summary>
+    void ShowResponseOptions()
+    {
+        Console.WriteLine();
+        Console.WriteLine("🎮 === OPTIONS DE RÉPONSE DISPONIBLES ===");
+        Console.WriteLine();
+        
+        // Afficher les cartes en main avec leurs effets
+        Console.WriteLine("📚 CARTES EN MAIN :");
+        if (currentPlayer.handZone.GetCardCount() == 0)
+        {
+            Console.WriteLine("   ❌ Aucune carte en main");
+        }
+        else
+        {
+            for (int i = 0; i < currentPlayer.handZone.GetCardCount(); i++)
+            {
+                CardModel card = currentPlayer.handZone.GetCard(i);
+                string cardType = card is MonsterCard ? "🐉 MONSTRE" : "✨ SORT";
+                string effectsInfo = card.Effects.Count > 0 ? $" [⚡{card.Effects.Count} effet(s)]" : "";
+                
+                Console.WriteLine($"   [{i}] {cardType} {card.Name}{effectsInfo}");
+                
+                // Afficher les effets de la carte
+                if (card.Effects.Count > 0)
+                {
+                    for (int j = 0; j < card.Effects.Count; j++)
+                    {
+                        var effect = card.Effects[j];
+                        var context = new CardContext(card, currentPlayer, board.PhaseModelManager);
+                        bool canActivate = effect.CanExecute(context);
+                        string status = canActivate ? "✅" : "❌";
+                        
+                        Console.WriteLine($"      [{i}][{j}] {status} {effect.Name} - {effect.Description}");
+                    }
+                }
+            }
+        }
+        
+        Console.WriteLine();
+        Console.WriteLine("🎯 ACTIONS POSSIBLES :");
+        Console.WriteLine("   • effect [index_main] [index_effet] - Activer un effet");
+        Console.WriteLine("   • play [index_main] [index_plateau] - Jouer un monstre");
+        Console.WriteLine("   • counter last - Annuler le dernier effet");
+        Console.WriteLine("   • stack - Voir la pile d'effets");
+        Console.WriteLine("   • show hand - Voir votre main");
+        Console.WriteLine("   • show board - Voir le plateau");
+        Console.WriteLine("   • passer/pass - Ne pas répondre");
+        Console.WriteLine();
+        Console.WriteLine("💡 EXEMPLES :");
+        Console.WriteLine("   • effect 0 0 - Activer le 1er effet de la 1ère carte");
+        Console.WriteLine("   • play 2 1 - Jouer la 3ème carte sur la zone 1");
+        Console.WriteLine("   • counter last - Annuler le dernier effet joué");
+        Console.WriteLine();
+        Console.WriteLine("🎯 === RÉPONDRE À ===");
+        Console.WriteLine($"👤 {lastActionPlayer}");
+        Console.WriteLine($"⚡ {lastActionDescription}");
+        Console.WriteLine("=====================");
+        Console.WriteLine();
+        Console.Write("🎮 Votre action : ");
+    }
+    
+    /// <summary>
+    /// Exécute automatiquement la pile d'effets quand personne ne répond plus
+    /// </summary>
+    void ExecuteEffectStack()
+    {
+        var stackManager = EffectStackManager.Instance;
+        
+        if (stackManager.MainStack.IsEmpty)
+        {
+            Console.WriteLine("📋 Pile d'effets vide, rien à exécuter.");
+            return;
+        }
+        
+        Console.WriteLine();
+        Console.WriteLine("⚡ === EXÉCUTION AUTOMATIQUE DE LA PILE D'EFFETS ===");
+        Console.WriteLine($"📋 {stackManager.MainStack.PendingCount} effet(s) en attente");
+        
+        // Afficher la pile avant exécution
+        ShowEffectStack();
+        
+        Console.WriteLine();
+        Console.WriteLine("🚀 Exécution des effets...");
+        
+        try
+        {
+            // Exécuter tous les effets de la pile
+            stackManager.ResolveAllEffects();
+            Console.WriteLine("✅ Pile d'effets exécutée avec succès !");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"❌ Erreur lors de l'exécution de la pile : {ex.Message}");
+        }
+        
+        // Afficher l'état du jeu après exécution
+        ShowGameState();
+        
+        Console.WriteLine("🎯 La pile d'effets a été exécutée automatiquement !");
     }
 }
